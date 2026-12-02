@@ -652,6 +652,8 @@ def distill(log_dir: Path = LOG_DIR, feedback_file: Path = FEEDBACK_FILE,
                                      if out.exists() else [])}
 
     patterns, cautions, refused = {}, {}, {}
+    wrong_alias: dict[str, dict[str, list[str]]] = {}  # pattern -> alias -> times marked wrong
+    right_alias: dict[str, dict[str, list[str]]] = {}  # ... marked correct
     for run in runs:
         part, why = candidate(run)
         verdict = verdicts.get(run["id"])
@@ -667,6 +669,12 @@ def distill(log_dir: Path = LOG_DIR, feedback_file: Path = FEEDBACK_FILE,
         if part is None:
             refused[why] = refused.get(why, 0) + 1
             continue
+        if verdict and verdict["verdict"] == "wrong":
+            wrong_alias.setdefault(part["id"], {}).setdefault(part["alias"], []).append(
+                verdict["at"])
+        elif verdict:
+            right_alias.setdefault(part["id"], {}).setdefault(part["alias"], []).append(
+                verdict["at"])
         p = patterns.setdefault(part["id"], {
             "id": part["id"], "kind": part["kind"], "sql": part["sql"],
             "slots": sorted(part["values"]),
@@ -692,6 +700,17 @@ def distill(log_dir: Path = LOG_DIR, feedback_file: Path = FEEDBACK_FILE,
                     p["place_kinds"][name].append(place.kind)
 
     for p in patterns.values():
+        # A wording whose latest verdict is wrong is not one of the pattern's wordings: "how many
+        # leisure boats were there in {place1}" had the SQL of "how many ships were there in
+        # {place1}" (leisure boats were no type word), was marked wrong twice, and was still
+        # answered with every ship from the approved pattern. Its wrong verdicts still count
+        # against the pattern and give a caution; a later correct verdict brings it back.
+        for alias, wrong_at in wrong_alias.get(p["id"], {}).items():
+            if max(wrong_at) >= max(right_alias.get(p["id"], {}).get(alias, [""])):
+                if alias in p["aliases"]:
+                    p["aliases"].remove(alias)
+                p["templates"].pop(alias, None)
+                p.setdefault("dropped_aliases", []).append(alias)
         p["correct"] = sum(v["verdict"] == "correct" for v in p["verdicts"])
         p["wrong"] = sum(v["verdict"] == "wrong" for v in p["verdicts"])
         p["score"] = _score(p["correct"], p["wrong"])
