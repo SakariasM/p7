@@ -8,7 +8,7 @@ from ais.clean import MMSI_MAX, MMSI_MIN, SOG_SENTINEL, StepResult, clean_day
 from ais.ingest import CLEAN_TEXT_MACRO, processed_select, typed_select, write_processed
 from ais.paths import DataPaths
 
-from .conftest import DAY, PREV_DAY, fixture_for
+from ..conftest import DAY, PREV_DAY, fixture_for
 
 
 def _one(sql: str) -> object:
