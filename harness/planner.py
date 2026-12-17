@@ -526,7 +526,11 @@ def with_years(request: str) -> str:
 TYPE_SYNONYMS = {"ferry": "Passenger", "ferries": "Passenger", "cruise": "Passenger",
                  "cruise ship": "Passenger", "container": "Cargo", "container ship": "Cargo",
                  "freighter": "Cargo", "yacht": "Pleasure", "sailboat": "Sailing",
-                 "trawler": "Fishing", "warship": "Military", "navy": "Military"}
+                 "trawler": "Fishing", "warship": "Military", "navy": "Military",
+                 "leisure boat": "Pleasure", "leisure boats": "Pleasure",
+                 "pleasure boat": "Pleasure", "pleasure boats": "Pleasure",
+                 "motorboat": "Pleasure", "motorboats": "Pleasure",
+                 "tugboat": "Tug", "tugboats": "Tug", "tug boat": "Tug", "tug boats": "Tug"}
 
 # Words the student was not trained on, as the words it was trained on. Measured on the
 # live-style test set: "visited" and "called at" were read as "present" (the group's definition
@@ -541,6 +545,10 @@ _PLAIN_WORDS = [
     (r"\b(?:freighters|container ships)\b", "cargo ships"), (r"\b(?:freighter|container ship)\b", "cargo ship"),
     (r"\bsailboats\b", "sailing ships"), (r"\bsailboat\b", "sailing ship"),
     (r"\byachts?\b", "pleasure craft"),
+    # user test 25 Nov: "how many leisure boats / tugboats were there in ..." counted every ship
+    (r"\b(?:leisure|pleasure|motor)\s?boats\b", "pleasure craft"),
+    (r"\b(?:leisure|pleasure|motor)\s?boat\b", "pleasure craft"),
+    (r"\btug\s?boats\b", "tugs"), (r"\btug\s?boat\b", "tug"),
     (r"\btrawlers\b", "fishing vessels"), (r"\btrawler\b", "fishing vessel"),
     (r"\boil tankers\b", "tankers"), (r"\boil tanker\b", "tanker"),
     (r"\bwarships\b", "military ships"), (r"\bwarship\b", "military ship"),

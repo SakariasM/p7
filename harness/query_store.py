@@ -652,6 +652,8 @@ def distill(log_dir: Path = LOG_DIR, feedback_file: Path = FEEDBACK_FILE,
                                      if out.exists() else [])}
 
     patterns, cautions, refused = {}, {}, {}
+    wrong_alias: dict[str, dict[str, list[str]]] = {}  # pattern -> alias -> times marked wrong
+    right_alias: dict[str, dict[str, list[str]]] = {}  # ... marked correct
     for run in runs:
         part, why = candidate(run)
         verdict = verdicts.get(run["id"])
@@ -667,10 +669,17 @@ def distill(log_dir: Path = LOG_DIR, feedback_file: Path = FEEDBACK_FILE,
         if part is None:
             refused[why] = refused.get(why, 0) + 1
             continue
+        if verdict and verdict["verdict"] == "wrong":
+            wrong_alias.setdefault(part["id"], {}).setdefault(part["alias"], []).append(
+                verdict["at"])
+        elif verdict:
+            right_alias.setdefault(part["id"], {}).setdefault(part["alias"], []).append(
+                verdict["at"])
         p = patterns.setdefault(part["id"], {
             "id": part["id"], "kind": part["kind"], "sql": part["sql"],
             "slots": sorted(part["values"]),
-            "aliases": [], "templates": {}, "examples": [], "runs": [], "verdicts": []})
+            "aliases": [], "templates": {}, "examples": [], "runs": [], "verdicts": [],
+            "place_kinds": {}})
         if part["alias"] not in p["aliases"]:
             p["aliases"].append(part["alias"])
         if part["template"] and part["alias"] not in p["templates"]:
@@ -682,8 +691,26 @@ def distill(log_dir: Path = LOG_DIR, feedback_file: Path = FEEDBACK_FILE,
                                   "words": part["words"]})
         if verdict:
             p["verdicts"].append({"verdict": verdict["verdict"], "at": verdict["at"]})
+        if len(p["examples"]) == 1 or (verdict and verdict["verdict"] == "correct"):
+            # the kinds of place each slot was learned with: the first run's, and those of
+            # runs marked correct (_same_place_kinds)
+            for name, value in part["values"].items():
+                place = _place(str(value)) if name.startswith("place") else None
+                if place and place.kind not in p["place_kinds"].setdefault(name, []):
+                    p["place_kinds"][name].append(place.kind)
 
     for p in patterns.values():
+        # A wording whose latest verdict is wrong is not one of the pattern's wordings: "how many
+        # leisure boats were there in {place1}" had the SQL of "how many ships were there in
+        # {place1}" (leisure boats were no type word), was marked wrong twice, and was still
+        # answered with every ship from the approved pattern. Its wrong verdicts still count
+        # against the pattern and give a caution; a later correct verdict brings it back.
+        for alias, wrong_at in wrong_alias.get(p["id"], {}).items():
+            if max(wrong_at) >= max(right_alias.get(p["id"], {}).get(alias, [""])):
+                if alias in p["aliases"]:
+                    p["aliases"].remove(alias)
+                p["templates"].pop(alias, None)
+                p.setdefault("dropped_aliases", []).append(alias)
         p["correct"] = sum(v["verdict"] == "correct" for v in p["verdicts"])
         p["wrong"] = sum(v["verdict"] == "wrong" for v in p["verdicts"])
         p["score"] = _score(p["correct"], p["wrong"])
@@ -866,15 +893,21 @@ def _vessel_match(store: dict, alias: str,
 
 
 def _same_place_kinds(pattern: dict, values: dict[str, object]) -> bool:
-    """Each place slot gets a place of the kind the pattern was learned with: "which ships were
+    """Each place slot gets a place of a kind the pattern was learned with: "which ships were
     docked in {place} at {time} on {date}" learned for a port answered "docked in Kattegat" (a
-    sea area) with every ship lying still in any harbour inside it (211)."""
-    learned = (pattern.get("examples") or [{}])[0].get("values") or {}
+    sea area) with every ship lying still in any harbour inside it (211). The kinds are the
+    first run's and those of runs marked correct (place_kinds); a store built before had only
+    the first example's. Checking the first example alone turned away Grenaa (a port) from
+    "how many vessels were in {place1} in each hour of {date1}", confirmed for Aalborg but
+    first learned for the Kattegat: 43 of the benchmark's questions (1 Dec 2026)."""
+    kinds = pattern.get("place_kinds")
+    if kinds is None:
+        learned = (pattern.get("examples") or [{}])[0].get("values") or {}
+        kinds = {k: [p.kind] for k, v in learned.items()
+                 if k.startswith("place") and (p := _place(str(v)))}
     for name, value in values.items():
-        if not name.startswith("place") or name not in learned:
-            continue
-        old, new = _place(str(learned[name])), _place(str(value))
-        if old and new and old.kind != new.kind:
+        new = _place(str(value)) if name.startswith("place") else None
+        if new and name in kinds and new.kind not in kinds[name]:
             return False
     return True
 
