@@ -9,7 +9,7 @@ from ais.derive import DeriveResult, derive
 from ais.paths import DataPaths
 from ais.store.duckdb_store import DuckDBStore
 
-FIXTURE = Path(__file__).parent / "fixtures" / "mini.csv"
+FIXTURE = Path(__file__).parent / "randomData" / "mini.csv"
 DAY = date(2026, 9, 24)
 PREV_DAY = date(2026, 9, 23)
 
@@ -41,7 +41,7 @@ def store(paths: DataPaths, cleaned: dict[date, list[StepResult]]) -> Iterator[D
 
 @pytest.fixture
 def derived(paths: DataPaths) -> DeriveResult:
-    from .test_derive import scenario, write_clean
+    from .integration.test_derive import scenario, write_clean
 
     write_clean(paths, scenario())
     return derive(paths)

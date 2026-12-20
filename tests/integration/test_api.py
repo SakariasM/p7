@@ -145,7 +145,7 @@ def test_route_503_until_derived(client: TestClient) -> None:
 
 
 def test_openapi_contract_is_committed_and_current() -> None:
-    committed = Path(__file__).parents[1] / "api" / "openapi.json"
+    committed = Path(__file__).parents[2] / "api" / "openapi.json"
     current = json.dumps(create_app(None).openapi(), indent=2, sort_keys=True) + "\n"
     assert committed.read_text() == current, "run `uv run ais openapi`"
 
